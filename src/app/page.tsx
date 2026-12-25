@@ -1,69 +1,234 @@
-import Image from "next/image";
+"use client";
+
+import { useCallback, useState } from "react";
+import Navbar from "@/components/Navbar";
+import Hero from "@/components/Hero";
+import ServicesGrid from "@/components/ServicesGrid";
+import AgentChat from "@/components/AgentChat";
+import ActivityLog, { type LogEntry, type LogKind } from "@/components/ActivityLog";
+import SettingsModal, { type AiSettings, useAiSettings } from "@/components/SettingsModal";
+import ConfirmModal, { type QuoteDraft } from "@/components/ConfirmModal";
+import { Shield, Lock, Eye, CheckCircle2 } from "lucide-react";
+
+function nowTime() {
+  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+let logCounter = 0;
+function makeId() {
+  logCounter += 1;
+  return `log-${logCounter}`;
+}
+
+const initialLogs: LogEntry[] = [
+  { id: "init-1", kind: "system", message: "SFlyra agent initialized. Knowledge base mounted (services, pricing, timelines).", time: "00:00:00" },
+  { id: "init-2", kind: "read", message: "Loaded public catalog: 6 services with starting prices and delivery windows.", time: "00:00:00" },
+  { id: "init-3", kind: "system", message: "Safety policy active: irreversible actions require explicit human confirmation.", time: "00:00:00" },
+];
 
 export default function Home() {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settings: AiSettings = useAiSettings();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [quoteDraft, setQuoteDraft] = useState<QuoteDraft | null>(null);
+  const [logs, setLogs] = useState<LogEntry[]>(initialLogs);
+
+  const pushLog = useCallback((kind: LogKind, message: string) => {
+    setLogs((prev) => [...prev, { id: makeId(), kind, message, time: nowTime() }].slice(-80));
+  }, []);
+
+  const handleOpenAgent = () => {
+    document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    pushLog("read", "User focused the agent workspace.");
+  };
+
+  const handleRequestQuote = (draft: QuoteDraft) => {
+    setQuoteDraft(draft);
+    setConfirmOpen(true);
+    pushLog("pending", `Confirmation modal opened for submit_quote_request (${draft.service}).`);
+  };
+
+  const handleConfirmQuote = (email: string, draft: QuoteDraft) => {
+    setConfirmOpen(false);
+    setQuoteDraft(null);
+    pushLog("write", `User confirmed submit_quote_request for ${draft.service} (contact: ${email}).`);
+    pushLog("confirmed", "Quote request submitted (demo). Human confirmation captured before action.");
+    pushLog("system", "Next step: SFlyra Labs would follow up by email with a scoped proposal.");
+  };
+
+  const handleCancelQuote = () => {
+    setConfirmOpen(false);
+    pushLog("system", "User cancelled the quote request draft. No action was taken.");
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="mesh-bg relative min-h-screen overflow-x-hidden text-slate-100">
+      <div className="grid-noise pointer-events-none fixed inset-0 opacity-40" />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_60%_40%_at_50%_0%,rgba(34,211,238,0.10),transparent_70%)]" />
+
+      <Navbar onOpenSettings={() => setSettingsOpen(true)} />
+
+      <main className="relative">
+        <Hero onOpenAgent={handleOpenAgent} onOpenSettings={() => setSettingsOpen(true)} />
+
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="h-px w-full bg-gradient-to-r from-transparent via-white/10 to-transparent" />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+
+        <ServicesGrid />
+
+        <section id="workspace" className="relative px-4 py-16 sm:px-6 sm:py-20">
+          <div className="mx-auto max-w-7xl">
+            <div className="mb-10 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div className="max-w-2xl">
+                <p className="font-mono text-xs uppercase tracking-[0.28em] text-violet-300/90">
+                  Agent Workspace
+                </p>
+                <h2 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                  Talk to the agent.{" "}
+                  <span className="text-cyan-300">See every step.</span>
+                </h2>
+                <p className="mt-4 text-base leading-7 text-slate-400">
+                  This workspace makes agent behavior visible: what it reads, what it drafts, and what requires your confirmation.
+                  Built for the Open Agentic Web.
+                </p>
+              </div>
+              <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-300">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-cyan-400" /> Read
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-violet-400" /> Write
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" /> Confirmed
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
+              <AgentChat
+                settings={settings}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onLog={pushLog}
+                onRequestQuote={handleRequestQuote}
+              />
+              <ActivityLog entries={logs} />
+            </div>
+          </div>
+        </section>
+
+        <section id="trust" className="relative px-4 pb-20 sm:px-6 sm:pb-28">
+          <div className="mx-auto max-w-7xl">
+            <div className="glass-panel rounded-3xl p-6 sm:p-8">
+              <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+                <div>
+                  <p className="font-mono text-xs uppercase tracking-[0.28em] text-emerald-300/90">Trust & Safety</p>
+                  <h2 className="mt-4 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                    Agent power, with human control.
+                  </h2>
+                  <p className="mt-3 text-sm leading-7 text-slate-400">
+                    SFlyra Labs demonstrates an agent-ready UX pattern: transparent reads, explicit writes, and a hard confirmation gate for irreversible actions.
+                  </p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TrustItem
+                    icon={Eye}
+                    title="Transparent reads"
+                    text="The agent exposes what it reads from the site catalog before answering."
+                    tone="cyan"
+                  />
+                  <TrustItem
+                    icon={Lock}
+                    title="BYOK, local-only"
+                    text="Your API key stays in localStorage. No secrets hardcoded in the app."
+                    tone="violet"
+                  />
+                  <TrustItem
+                    icon={Shield}
+                    title="Gated writes"
+                    text="Irreversible actions like submitting a quote request require review."
+                    tone="violet"
+                  />
+                  <TrustItem
+                    icon={CheckCircle2}
+                    title="Explicit confirmation"
+                    text="A clear modal shows the action summary before anything is submitted."
+                    tone="emerald"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
+
+      <footer className="relative border-t border-white/10 px-4 py-8 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 to-violet-500/20 ring-1 ring-white/10">
+              <span className="text-sm font-semibold text-cyan-200">S</span>
+            </div>
+            <div>
+              <div className="text-sm font-medium text-white">SFlyra Labs</div>
+              <div className="text-[11px] text-slate-500">Open Agentic Web Challenge build</div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">
+            <span className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Agent-ready interface
+            </span>
+            <span>Human-confirmed actions</span>
+            <span className="text-slate-500">© 2026 SFlyra Labs</span>
+          </div>
+        </div>
+      </footer>
+
+      {settingsOpen && (
+        <SettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          settings={settings}
+          onSave={(s) => {
+            pushLog("system", `AI settings updated (provider: ${s.provider}, model: ${s.model}). Key stored locally.`);
+          }}
+        />
+      )}
+
+      <ConfirmModal
+        open={confirmOpen}
+        draft={quoteDraft}
+        onClose={handleCancelQuote}
+        onConfirm={handleConfirmQuote}
+      />
+    </div>
+  );
+}
+
+function TrustItem({
+  icon: Icon,
+  title,
+  text,
+  tone,
+}: {
+  icon: typeof Shield;
+  title: string;
+  text: string;
+  tone: "cyan" | "violet" | "emerald";
+}) {
+  const toneMap = {
+    cyan: "bg-cyan-400/10 text-cyan-300 ring-cyan-400/20",
+    violet: "bg-violet-500/10 text-violet-300 ring-violet-400/20",
+    emerald: "bg-emerald-400/10 text-emerald-300 ring-emerald-400/20",
+  } as const;
+  return (
+    <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
+      <div className={`flex h-10 w-10 items-center justify-center rounded-xl ring-1 ${toneMap[tone]}`}>
+        <Icon className="h-5 w-5" />
+      </div>
+      <h3 className="mt-3 text-sm font-semibold text-white">{title}</h3>
+      <p className="mt-1.5 text-sm leading-6 text-slate-400">{text}</p>
     </div>
   );
 }
