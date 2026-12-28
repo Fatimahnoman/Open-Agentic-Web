@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import ServicesGrid from "@/components/ServicesGrid";
 import AgentChat from "@/components/AgentChat";
 import ActivityLog, { type LogEntry, type LogKind } from "@/components/ActivityLog";
 import SettingsModal, { type AiSettings, useAiSettings } from "@/components/SettingsModal";
-import ConfirmModal, { type QuoteDraft } from "@/components/ConfirmModal";
+import ConfirmModal, { type RuntimeActionItem } from "@/components/ConfirmModal";
 import { Shield, Lock, Eye, CheckCircle2 } from "lucide-react";
 
 function nowTime() {
@@ -21,45 +21,74 @@ function makeId() {
 }
 
 const initialLogs: LogEntry[] = [
-  { id: "init-1", kind: "system", message: "SFlyra agent initialized. Knowledge base mounted (services, pricing, timelines).", time: "00:00:00" },
-  { id: "init-2", kind: "read", message: "Loaded public catalog: 6 services with starting prices and delivery windows.", time: "00:00:00" },
-  { id: "init-3", kind: "system", message: "Safety policy active: irreversible actions require explicit human confirmation.", time: "00:00:00" },
+  { id: "init-1", kind: "system", message: "Starting agent-network runtime in browser (real LLM, no mock).", time: "00:00:00" },
+  { id: "init-2", kind: "system", message: "Safety policy active: submit_quote_request requires explicit human confirmation.", time: "00:00:00" },
 ];
 
 export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settings: AiSettings = useAiSettings();
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [quoteDraft, setQuoteDraft] = useState<QuoteDraft | null>(null);
+  const [confirmItems, setConfirmItems] = useState<RuntimeActionItem[] | null>(null);
+  const confirmItemsRef = useRef<RuntimeActionItem[] | null>(null);
+  const confirmResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>(initialLogs);
 
   const pushLog = useCallback((kind: LogKind, message: string) => {
-    setLogs((prev) => [...prev, { id: makeId(), kind, message, time: nowTime() }].slice(-80));
+    setLogs((prev) => [...prev, { id: makeId(), kind, message, time: nowTime() }].slice(-100));
   }, []);
 
-  const handleOpenAgent = () => {
+  const handleOpenAgent = useCallback(() => {
     document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    pushLog("read", "User focused the agent workspace.");
-  };
+  }, []);
 
-  const handleRequestQuote = (draft: QuoteDraft) => {
-    setQuoteDraft(draft);
-    setConfirmOpen(true);
-    pushLog("pending", `Confirmation modal opened for submit_quote_request (${draft.service}).`);
-  };
+  const requestConfirmation = useCallback(
+    (items: RuntimeActionItem[]): Promise<boolean> => {
+      confirmResolverRef.current?.(false);
+      confirmItemsRef.current = items;
+      const names = items.map((item) => item.action).join(", ");
+      pushLog("pending", `Confirmation dialog opened for ${names}. Waiting for human decision…`);
+      setConfirmItems(items);
+      return new Promise<boolean>((resolve) => {
+        confirmResolverRef.current = resolve;
+      });
+    },
+    [pushLog],
+  );
 
-  const handleConfirmQuote = (email: string, draft: QuoteDraft) => {
-    setConfirmOpen(false);
-    setQuoteDraft(null);
-    pushLog("write", `User confirmed submit_quote_request for ${draft.service} (contact: ${email}).`);
-    pushLog("confirmed", "Quote request submitted (demo). Human confirmation captured before action.");
-    pushLog("system", "Next step: SFlyra Labs would follow up by email with a scoped proposal.");
-  };
+  const handleConfirmDecision = useCallback(
+    (confirmed: boolean) => {
+      const resolve = confirmResolverRef.current;
+      const current = confirmItemsRef.current;
+      confirmResolverRef.current = null;
+      confirmItemsRef.current = null;
+      setConfirmItems(null);
+      if (current) {
+        const names = current.map((item) => item.action).join(", ");
+        if (confirmed) {
+          pushLog("write", `Human approved ${names} — executing browser action with Idempotency-Key…`);
+        } else {
+          pushLog("system", `Human declined ${names}. Action cancelled; nothing was sent to backend.`);
+        }
+      }
+      resolve?.(confirmed);
+    },
+    [pushLog],
+  );
 
-  const handleCancelQuote = () => {
-    setConfirmOpen(false);
-    pushLog("system", "User cancelled the quote request draft. No action was taken.");
-  };
+  const resetConfirmation = useCallback(() => {
+    const resolve = confirmResolverRef.current;
+    confirmResolverRef.current = null;
+    confirmItemsRef.current = null;
+    setConfirmItems(null);
+    resolve?.(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      confirmResolverRef.current?.(false);
+      confirmResolverRef.current = null;
+    };
+  }, []);
 
   return (
     <div className="mesh-bg relative min-h-screen overflow-x-hidden text-slate-100">
@@ -89,8 +118,8 @@ export default function Home() {
                   <span className="text-cyan-300">See every step.</span>
                 </h2>
                 <p className="mt-4 text-base leading-7 text-slate-400">
-                  This workspace makes agent behavior visible: what it reads, what it drafts, and what requires your confirmation.
-                  Built for the Open Agentic Web.
+                  Powered by the real browser agent-network runtime and FastAPI backend. The agent reads live
+                  services and drafts quotes; only your confirmation submits them to SQLite.
                 </p>
               </div>
               <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-300">
@@ -111,7 +140,8 @@ export default function Home() {
                 settings={settings}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onLog={pushLog}
-                onRequestQuote={handleRequestQuote}
+                onActionConfirm={requestConfirmation}
+                onResetConfirmation={resetConfirmation}
               />
               <ActivityLog entries={logs} />
             </div>
@@ -123,7 +153,7 @@ export default function Home() {
             <div className="glass-panel rounded-3xl p-6 sm:p-8">
               <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
                 <div>
-                  <p className="font-mono text-xs uppercase tracking-[0.28em] text-emerald-300/90">Trust & Safety</p>
+                  <p className="font-mono text-xs uppercase tracking-[0.28em] text-emerald-300/90">Trust &amp; Safety</p>
                   <h2 className="mt-4 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
                     Agent power, with human control.
                   </h2>
@@ -141,7 +171,7 @@ export default function Home() {
                   <TrustItem
                     icon={Lock}
                     title="BYOK, local-only"
-                    text="Your API key stays in localStorage. No secrets hardcoded in the app."
+                    text="Your API key stays in browser storage and goes only to your chosen AI provider."
                     tone="violet"
                   />
                   <TrustItem
@@ -153,7 +183,7 @@ export default function Home() {
                   <TrustItem
                     icon={CheckCircle2}
                     title="Explicit confirmation"
-                    text="A clear modal shows the action summary before anything is submitted."
+                    text="A clear modal shows the exact action payload before anything is submitted."
                     tone="emerald"
                   />
                 </div>
@@ -191,16 +221,20 @@ export default function Home() {
           onClose={() => setSettingsOpen(false)}
           settings={settings}
           onSave={(s) => {
-            pushLog("system", `AI settings updated (provider: ${s.provider}, model: ${s.model}). Key stored locally.`);
+            pushLog(
+              "system",
+              `AI settings saved (provider: ${s.provider}, model: ${s.model}). ${
+                s.apiKey ? "Reconnecting runtime with browser BYOK key…" : "No key set — runtime will ask for BYOK."
+              }`,
+            );
           }}
         />
       )}
 
       <ConfirmModal
-        open={confirmOpen}
-        draft={quoteDraft}
-        onClose={handleCancelQuote}
-        onConfirm={handleConfirmQuote}
+        open={confirmItems !== null}
+        items={confirmItems}
+        onDecision={handleConfirmDecision}
       />
     </div>
   );

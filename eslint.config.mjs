@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored browser runtime assets and Python backend:
+    "public/**",
+    "agent-network/**",
+    "backend/**",
   ]),
 ]);
 

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./runtime-theme.css";
 
 :root {
   --background: #07090f;

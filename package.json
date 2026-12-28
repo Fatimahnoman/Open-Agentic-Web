@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "sync:runtime": "node scripts/sync-agent-runtime.mjs",
+    "predev": "npm run sync:runtime",
+    "prebuild": "npm run sync:runtime",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

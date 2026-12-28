@@ -1,294 +1,511 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Loader2, Send, ShieldCheck, Sparkles, User } from "lucide-react";
-import type { AiSettings } from "./SettingsModal";
-import type { QuoteDraft } from "./ConfirmModal";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle, Bot, KeyRound, Loader2, RotateCcw, Send, ShieldCheck } from "lucide-react";
+import {
+  defaultSettings,
+  saveSettings,
+  type AiSettings,
+} from "./SettingsModal";
+import type { LogKind } from "./ActivityLog";
+import type { RuntimeActionItem } from "./ConfirmModal";
+import { API_BASE, routerForProvider } from "@/lib/api";
 
-export type ChatMessage = {
-  id: string;
-  role: "agent" | "user";
-  text: string;
-  meta?: string;
+type ByokTabSetup = {
+  key: string;
+  router: string;
+  model: string;
+};
+
+type ByokModule = {
+  loadTabByokSetup: (savedProfile?: unknown) => ByokTabSetup;
+  getSelectedByokProfile: () => unknown;
+  saveTabByokSetup: (setup: ByokTabSetup | null) => void;
+  upsertByokProfile: (
+    profile: { name?: string; key: string; router: string; model: string },
+    opts?: { select?: boolean },
+  ) => { profile: unknown };
+};
+
+type TraceEvent = {
+  phase?: string;
+  kind?: string;
+  status?: string;
+  network?: string;
+  frontMan?: string;
+  count?: number;
+  model?: string;
+  respModel?: string;
+  routerHost?: string;
+  tool?: string;
+  args?: Record<string, unknown>;
+  toolCalls?: string[];
+  resultPreview?: string;
+  durationMs?: number;
+  error?: string;
+  receipts?: Array<{ action?: string; status?: string; result?: Record<string, unknown> }>;
+};
+
+type TraceBus = {
+  addEventListener: (type: string, listener: (ev: Event) => void) => void;
+  removeEventListener: (type: string, listener: (ev: Event) => void) => void;
+};
+
+type Engine = {
+  byokKey?: string;
+  onActionConfirm: ((items: RuntimeActionItem[]) => Promise<boolean>) | null;
+  actions?: {
+    onChange?: (() => void) | null;
+    hostForms?: { dispose?: () => void } | null;
+  };
+  sandbox?: { worker?: { terminate?: () => void } | null } | null;
+};
+
+type RuntimeIndexModule = {
+  boot: (
+    root: HTMLElement,
+    opts: { originUrl: string; sandboxWorkerUrl?: string },
+  ) => Promise<{ engine: Engine; trace: TraceBus }>;
 };
 
 type Props = {
   settings: AiSettings;
   onOpenSettings: () => void;
-  onLog: (kind: "read" | "write" | "pending" | "confirmed" | "system", message: string) => void;
-  onRequestQuote: (draft: QuoteDraft) => void;
+  onLog: (kind: LogKind, message: string) => void;
+  onActionConfirm: (items: RuntimeActionItem[]) => Promise<boolean>;
+  onResetConfirmation: () => void;
 };
 
 const quickPrompts = [
   "What services do you offer?",
-  "I need an AI agent for my product",
-  "Give me a quote for an MVP",
-  "How do you handle safety?",
+  "Which service fits an MVP?",
+  "I want to request a quote.",
 ];
 
-const serviceCatalog = [
-  { key: "premium web", name: "Premium Web Experience", price: "$1,800", timeline: "1–2 weeks" },
-  { key: "full-stack", name: "Full-Stack Product Build", price: "$3,500", timeline: "3–5 weeks" },
-  { key: "ai", name: "AI & Agentic Systems", price: "$4,500", timeline: "3–6 weeks" },
-  { key: "automation", name: "Automation & Integrations", price: "$2,200", timeline: "1–3 weeks" },
-  { key: "mvp", name: "MVP Sprint", price: "$2,800", timeline: "2–4 weeks" },
-  { key: "ux", name: "UX Audit & Revamp", price: "$1,200", timeline: "5–10 days" },
-];
+// Native browser import(), hidden from bundlers so /runtime/*.js files in public/
+// load directly as browser ES modules (preserving import.meta.url and relative imports).
+const nativeImport = new Function("specifier", "return import(specifier)") as (
+  specifier: string,
+) => Promise<unknown>;
 
-let messageCounter = 0;
-function uid() {
-  messageCounter += 1;
-  return `msg-${messageCounter}`;
+let runtimeModulesPromise: Promise<[RuntimeIndexModule, ByokModule]> | null = null;
+function loadRuntimeModules() {
+  if (!runtimeModulesPromise) {
+    runtimeModulesPromise = Promise.all([
+      nativeImport("/runtime/index.js") as Promise<RuntimeIndexModule>,
+      nativeImport("/runtime/byok.js") as Promise<ByokModule>,
+    ]);
+  }
+  return runtimeModulesPromise;
 }
 
-function detectService(text: string) {
-  const t = text.toLowerCase();
-  if (t.includes("agent") || t.includes("ai") || t.includes("chatbot") || t.includes("llm")) return serviceCatalog[2];
-  if (t.includes("automation") || t.includes("integrat") || t.includes("webhook") || t.includes("crm")) return serviceCatalog[3];
-  if (t.includes("mvp") || t.includes("startup") || t.includes("launch")) return serviceCatalog[4];
-  if (t.includes("audit") || t.includes("revamp") || t.includes("redesign") || t.includes("ux")) return serviceCatalog[5];
-  if (t.includes("full") || t.includes("dashboard") || t.includes("app") || t.includes("platform") || t.includes("saas")) return serviceCatalog[1];
-  if (t.includes("website") || t.includes("landing") || t.includes("brand")) return serviceCatalog[0];
-  return serviceCatalog[2];
-}
-
-function buildReply(input: string): { text: string; quoteDraft?: QuoteDraft; action: "none" | "quote" } {
-  const t = input.toLowerCase();
-
-  if (t.includes("service") || t.includes("offer") || t.includes("what do you do") || t.includes("help with")) {
-    return {
-      action: "none",
-      text:
-        "SFlyra Labs offers 6 core services:\n\n• Premium Web Experience — from $1,800 (1–2 weeks)\n• Full-Stack Product Build — from $3,500 (3–5 weeks)\n• AI & Agentic Systems — from $4,500 (3–6 weeks)\n• Automation & Integrations — from $2,200 (1–3 weeks)\n• MVP Sprint — from $2,800 (2–4 weeks)\n• UX Audit & Revamp — from $1,200 (5–10 days)\n\nTell me what you're building and I'll recommend the best fit.",
-    };
-  }
-
-  if (t.includes("safe") || t.includes("security") || t.includes("confirm") || t.includes("irreversible")) {
-    return {
-      action: "none",
-      text:
-        "Safety is built in by design:\n\n• I can READ service/pricing info freely to help you.\n• I never submit forms or take irreversible actions silently.\n• Any quote request is prepared as a draft, then you must explicitly confirm it in a modal.\n• Your API key (BYOK) is stored only in your browser localStorage.\n\nThis keeps the human in control at every important step.",
-    };
-  }
-
-  if (t.includes("quote") || t.includes("price") || t.includes("cost") || t.includes("budget") || t.includes("hire") || t.includes("build")) {
-    const s = detectService(input);
-    return {
-      action: "quote",
-      text:
-        `Based on what you said, the best fit is ${s.name}.\n\n• Starting price: ${s.price}\n• Typical timeline: ${s.timeline}\n• Deliverable: scoped plan + production-ready build\n\nI can prepare a quote request draft now. I will only submit it after you review and confirm the details.`,
-      quoteDraft: {
-        service: s.name,
-        budget: s.price + "+",
-        timeline: s.timeline,
-        summary: `Client requested a quote via the SFlyra agent for ${s.name}.`,
-      },
-    };
-  }
-
-  if (t.includes("hello") || t.includes("hi") || t.includes("hey")) {
-    return {
-      action: "none",
-      text:
-        "Hi — I'm the SFlyra Labs agent. I can explain our services, pricing, timelines, and help you prepare a quote request. What would you like to build?",
-    };
-  }
-
-  const s = detectService(input);
+function toByokSetup(settings: AiSettings): ByokTabSetup {
+  const key = settings.apiKey.trim();
+  // Always keep router/model non-empty so saveTabByokSetup writes the "tab setup applied"
+  // marker (nsweb-byok-router). Otherwise loadTabByokSetup() falls back to a saved profile.
   return {
-    action: "none",
-    text:
-      `I can help with that. For projects like this, we usually recommend ${s.name} (${s.price}, ${s.timeline}).\n\nShare your goal, target users, and deadline — and if you'd like, I can draft a quote request for your confirmation.`,
+    key,
+    router: routerForProvider(settings.provider),
+    model: settings.model.trim() || defaultSettings.model,
   };
 }
 
-export default function AgentChat({ settings, onOpenSettings, onLog, onRequestQuote }: Props) {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      role: "agent",
-      text: "Welcome to SFlyra Labs. I’m your in-browser agent. Ask me about services, pricing, or timelines — and when you’re ready, I can draft a quote request for your confirmation.",
-      meta: "grounded on local site knowledge",
-    },
-  ]);
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [pendingDraft, setPendingDraft] = useState<QuoteDraft | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
+function setupSignature(setup: ByokTabSetup): string {
+  return `${setup.key}|${setup.router.replace(/\/+$/, "")}|${setup.model}`;
+}
+
+function providerFromRouter(router: string): "otari" | "openrouter" {
+  return router.toLowerCase().includes("openrouter") ? "openrouter" : "otari";
+}
+
+function formatDuration(ms?: number) {
+  if (typeof ms !== "number" || !Number.isFinite(ms)) return "";
+  return ` (${Math.round(ms)} ms)`;
+}
+
+export default function AgentChat({
+  settings,
+  onOpenSettings,
+  onLog,
+  onActionConfirm,
+  onResetConfirmation,
+}: Props) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [phase, setPhase] = useState<"booting" | "ready" | "error">("booting");
+  const [bootError, setBootError] = useState("");
+  const [hasKey, setHasKey] = useState(false);
+  const [turnActive, setTurnActive] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const modeRef = useRef<"auto" | "modal">("auto");
+  const settingsRef = useRef<AiSettings>(settings);
+  const prevSettingsRef = useRef<AiSettings>(settings);
+  const lastBootedSignatureRef = useRef<string | null>(null);
+
+  const onLogRef = useRef(onLog);
+  const onActionConfirmRef = useRef(onActionConfirm);
+  const onResetConfirmationRef = useRef(onResetConfirmation);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, busy]);
+    settingsRef.current = settings;
+    onLogRef.current = onLog;
+    onActionConfirmRef.current = onActionConfirm;
+    onResetConfirmationRef.current = onResetConfirmation;
+  }, [settings, onLog, onActionConfirm, onResetConfirmation]);
 
-  const settingsLabel = useMemo(() => {
-    const model = settings.model || "alibaba/qwen3.8-flash";
-    return `${settings.provider} · ${model}`;
+  // When SettingsModal saves settings, remount runtime with the new BYOK setup.
+  // Ignore changes that merely mirror what the runtime is already using.
+  useEffect(() => {
+    if (prevSettingsRef.current === settings) return;
+    prevSettingsRef.current = settings;
+    if (setupSignature(toByokSetup(settings)) === lastBootedSignatureRef.current) return;
+    modeRef.current = "modal";
+    setReloadNonce((n) => n + 1);
   }, [settings]);
 
-  const submit = async (value: string) => {
-    const text = value.trim();
-    if (!text || busy) return;
-    setInput("");
-    setPendingDraft(null);
-    const userMsg: ChatMessage = { id: uid(), role: "user", text };
-    setMessages((m) => [...m, userMsg]);
-    onLog("read", `Read user intent: "${text.slice(0, 72)}${text.length > 72 ? "…" : ""}"`);
-    onLog("read", "Scanned local service catalog (services, pricing, timelines).");
-    setBusy(true);
+  // Mount / remount the real agent-network runtime.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
 
-    const delay = 500 + Math.min(900, text.length * 12);
-    await new Promise((r) => setTimeout(r, delay));
+    let cancelled = false;
+    let engineRef: Engine | null = null;
+    let traceCleanup: (() => void) | null = null;
+    const existingStyles = new Set(Array.from(document.head.querySelectorAll("style")));
 
-    const reply = buildReply(text);
-    const agentMsg: ChatMessage = {
-      id: uid(),
-      role: "agent",
-      text: reply.text,
-      meta: settings.apiKey ? `ready via ${settings.provider}` : "demo mode (no key configured)",
-    };
-    setMessages((m) => [...m, agentMsg]);
-    onLog("system", "Generated grounded response from local knowledge.");
-    if (reply.action === "quote" && reply.quoteDraft) {
-      setPendingDraft(reply.quoteDraft);
-      onLog("write", `Prepared draft action: submit_quote_request (${reply.quoteDraft.service}).`);
-      onLog("pending", "Awaiting explicit human confirmation before submitting.");
+    // Clear host synchronously before async imports so StrictMode double-effects never overlap.
+    host.replaceChildren();
+    setPhase("booting");
+    setBootError("");
+
+    async function start() {
+      const target = host;
+      if (!target) return;
+      const [{ boot }, byok] = await loadRuntimeModules();
+      if (cancelled) return;
+
+      const currentSettings = settingsRef.current;
+      const tabSetup = byok.loadTabByokSetup(byok.getSelectedByokProfile());
+      let activeSetup: ByokTabSetup;
+
+      // Apply BYOK setup for this tab; boot() reads it via loadTabByokSetup().
+      // Keys stay in browser storage, never in URLs or committed files.
+      if (modeRef.current === "modal") {
+        activeSetup = toByokSetup(currentSettings);
+        if (activeSetup.key) {
+          byok.upsertByokProfile(
+            {
+              name: currentSettings.provider === "openrouter" ? "OpenRouter" : "Otari",
+              key: activeSetup.key,
+              router: activeSetup.router,
+              model: activeSetup.model,
+            },
+            { select: true },
+          );
+        }
+        byok.saveTabByokSetup(activeSetup);
+      } else if (tabSetup.key && tabSetup.key !== "demo") {
+        // Keep an already-applied runtime tab setup (runtime settings panel or OAuth Connect).
+        activeSetup = tabSetup;
+        if (currentSettings.apiKey.trim() !== tabSetup.key) {
+          saveSettings({
+            provider: providerFromRouter(tabSetup.router),
+            apiKey: tabSetup.key,
+            model: tabSetup.model || defaultSettings.model,
+          });
+        }
+      } else {
+        activeSetup = {
+          key: "",
+          router: "https://api.otari.ai/api/v1",
+          model: currentSettings.model.trim() || defaultSettings.model,
+        };
+        byok.saveTabByokSetup(activeSetup);
+      }
+
+      lastBootedSignatureRef.current = setupSignature(activeSetup);
+      if (cancelled) return;
+
+      // Composed layout: runtime fills chat + hidden agents slots inside our dark card.
+      const chatSlot = document.createElement("div");
+      chatSlot.dataset.nsSlot = "chat";
+      const agentsSlot = document.createElement("div");
+      agentsSlot.dataset.nsSlot = "agents";
+      target.append(chatSlot, agentsSlot);
+
+      const { engine, trace } = await boot(target, {
+        originUrl: window.location.origin,
+        sandboxWorkerUrl: "/runtime/sandbox-worker.js",
+      });
+      target.style.setProperty("--ns-primary", "#22d3ee");
+
+      if (cancelled) {
+        engine.sandbox?.worker?.terminate?.();
+        return;
+      }
+
+      engineRef = engine;
+      engine.onActionConfirm = (items) => onActionConfirmRef.current(items);
+
+      // Keep the runtime's inline settings <details> collapsed by default so it never
+      // squeezes the message list; our AI Settings modal handles Otari/OpenRouter keys,
+      // and users can still expand it manually for custom routers/providers.
+      const settingsDetails = target.querySelector<HTMLDetailsElement>("details.ns-settings");
+      if (settingsDetails) settingsDetails.open = false;
+
+      const onTrace = (event: Event) => {
+        const ev = (event as CustomEvent<TraceEvent>).detail;
+        if (!ev || ev.phase === "update") return;
+        const log = onLogRef.current;
+
+        if (ev.phase === "note" && ev.kind === "action_catalog") {
+          log("system", `Website action catalog ready: ${ev.count ?? 0} actions registered from site-actions.js.`);
+          return;
+        }
+
+        if (ev.phase === "note" && ev.kind === "action_receipts" && Array.isArray(ev.receipts)) {
+          for (const r of ev.receipts) {
+            if (r.action?.endsWith("#submit_quote_request")) {
+              if (r.status === "succeeded" && r.result?.quote_id) {
+                log("confirmed", `Quote request saved to database (quote_id: ${r.result.quote_id}).`);
+              } else if (r.status !== "succeeded") {
+                log("system", `Quote action receipt status: ${r.status || "unknown"}.`);
+              }
+            }
+          }
+          return;
+        }
+
+        if (ev.phase === "end" && ev.kind === "compile") {
+          if (ev.status === "error") {
+            log("error", `Network compile failed: ${ev.error || "unknown error"}`);
+          } else {
+            log("system", `Agent network '${ev.network}' compiled in browser (front agent: ${ev.frontMan}).`);
+          }
+          return;
+        }
+
+        if (ev.kind === "model_call") {
+          if (ev.phase === "start") {
+            log("system", `LLM call → ${ev.model} via ${ev.routerHost} (BYOK key stays in browser).`);
+          } else if (ev.phase === "end") {
+            if (ev.status === "error" || ev.error) {
+              log("error", `LLM request failed: ${ev.error || "provider error"}`);
+            } else if (ev.toolCalls?.length) {
+              log("system", `Model ${ev.respModel || ev.model} chose tools: ${ev.toolCalls.join(", ")}.`);
+            }
+          }
+          return;
+        }
+
+        if (ev.kind !== "tool" || !ev.tool) return;
+        const tool = ev.tool;
+        const args = ev.args || {};
+
+        if (tool === "website_get_services") {
+          if (ev.phase === "start") {
+            log("read", `website_get_services → GET ${API_BASE}/api/services`);
+          } else if (ev.phase === "end") {
+            if (ev.status === "error" || ev.error) {
+              log("error", `website_get_services failed: ${ev.error || "request failed"}. Is uvicorn running on port 8000?`);
+            } else {
+              log("read", `Live service catalog fetched from FastAPI${formatDuration(ev.durationMs)}.`);
+            }
+          }
+          return;
+        }
+
+        if (tool === "website_get_service") {
+          const id = typeof args.service_id === "string" ? args.service_id : "";
+          if (ev.phase === "start") {
+            log("read", `website_get_service (${id || "?"}) → GET ${API_BASE}/api/services/${id}`);
+          } else if (ev.phase === "end") {
+            if (ev.status === "error" || ev.error) {
+              log("error", `website_get_service failed: ${ev.error || "request failed"}`);
+            } else if (ev.resultPreview && (ev.resultPreview.includes('"service":null') || ev.resultPreview.includes('"ok":false'))) {
+              log("system", `No service found for id "${id}".`);
+            } else {
+              log("read", `Service details read for ${id}${formatDuration(ev.durationMs)}.`);
+            }
+          }
+          return;
+        }
+
+        if (tool === "website_submit_quote_request") {
+          if (ev.phase === "start") {
+            log("pending", `website_submit_quote_request prepared (service: ${String(args.service_id || "?")}). Awaiting confirmation gate.`);
+          } else if (ev.phase === "end") {
+            const preview = ev.resultPreview || "";
+            if (ev.status === "error" || ev.error) {
+              log("error", `submit_quote_request failed: ${ev.error || "request failed"}`);
+              return;
+            }
+            if (preview.includes('"status":"cancelled"') || /customer declined/i.test(preview)) {
+              // Cancellation was already logged by the confirmation dialog handler.
+              return;
+            }
+            const quoteId = preview.match(/"quote_id"\s*:\s*"([^"]+)"/)?.[1];
+            const reason = preview.match(/"reason"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1];
+            if (quoteId) {
+              log("confirmed", `Quote saved in SQLite database. quote_id=${quoteId}${formatDuration(ev.durationMs)}`);
+            } else if (reason) {
+              log("error", `Quote request not saved by backend: ${reason}`);
+            } else {
+              log("system", `submit_quote_request finished${formatDuration(ev.durationMs)}: ${preview.slice(0, 140)}`);
+            }
+          }
+        }
+      };
+
+      trace.addEventListener("event", onTrace);
+      traceCleanup = () => trace.removeEventListener("event", onTrace);
+
+      // Reflect "agent is working…" state on our header chip.
+      const inputBar = target.querySelector(".ns-inputbar");
+      const syncTurnState = () => {
+        setTurnActive(inputBar?.getAttribute("data-turn-active") === "true");
+      };
+      const observer = new MutationObserver(syncTurnState);
+      observer.observe(target, { subtree: true, attributes: true, attributeFilter: ["data-turn-active"] });
+      const prevObserverCleanup = traceCleanup;
+      traceCleanup = () => {
+        prevObserverCleanup();
+        observer.disconnect();
+      };
+      syncTurnState();
+
+      setHasKey(Boolean(engine.byokKey && engine.byokKey !== "demo"));
+      setPhase("ready");
+      onLogRef.current("system", "agent-network runtime booted. Ready for real AI messages.");
     }
-    setBusy(false);
-  };
 
-  const handleConfirmDraft = () => {
-    if (!pendingDraft) return;
-    onRequestQuote(pendingDraft);
-  };
+    start().catch((error) => {
+      if (cancelled) return;
+      const message = error instanceof Error ? error.message : String(error);
+      setBootError(message);
+      setPhase("error");
+      onLogRef.current("error", `Runtime failed to start: ${message}`);
+    });
+
+    return () => {
+      cancelled = true;
+      onResetConfirmationRef.current();
+      traceCleanup?.();
+      if (engineRef) {
+        engineRef.onActionConfirm = async () => false;
+        if (engineRef.actions) engineRef.actions.onChange = null;
+        engineRef.actions?.hostForms?.dispose?.();
+        engineRef.sandbox?.worker?.terminate?.();
+      }
+      host.replaceChildren();
+      // Remove BASE_CSS <style> tags added by ui.js mountApp() during this mount.
+      for (const style of Array.from(document.head.querySelectorAll("style"))) {
+        if (!existingStyles.has(style) && style.textContent?.includes(".ns-composed-app")) {
+          style.remove();
+        }
+      }
+    };
+  }, [reloadNonce]);
+
+  const handleQuickPrompt = useCallback((prompt: string) => {
+    const host = hostRef.current;
+    if (!host) return;
+    const input = host.querySelector<HTMLInputElement>("#ns-input");
+    const sendBtn = host.querySelector<HTMLButtonElement>("#ns-send");
+    if (input && sendBtn && !sendBtn.disabled) {
+      input.value = prompt;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      sendBtn.click();
+    }
+  }, []);
 
   return (
-    <div className="glass-panel-strong flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl">
-      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
+    <div className="glass-panel-strong flex h-[680px] xl:h-[720px] flex-col overflow-hidden rounded-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
         <div className="flex items-center gap-3">
-          <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 to-violet-500/20 ring-1 ring-white/10">
-            <Bot className="h-5 w-5 text-cyan-200" />
-            <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 pulse-dot" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-400/10 text-cyan-300 ring-1 ring-cyan-400/20">
+            <Bot className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-white">SFlyra Agent</h3>
-            <p className="text-[11px] text-slate-400">Ask about services, pricing, and quotes</p>
+            <h3 className="text-sm font-semibold text-white">SFlyra Agent Runtime</h3>
+            <p className="text-[11px] text-slate-400">agent-network · live LLM + website tools</p>
           </div>
         </div>
-        <button
-          onClick={onOpenSettings}
-          className="hidden rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[10px] text-slate-300 hover:bg-white/10 sm:block"
-          title="Open AI settings"
-        >
-          <span className="font-mono">{settingsLabel}</span>
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {phase === "booting" && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/25 bg-cyan-400/10 px-2.5 py-1 text-[10px] text-cyan-200">
+              <Loader2 className="h-3 w-3 animate-spin" /> Starting runtime
+            </span>
+          )}
+          {phase === "ready" && turnActive && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/25 bg-violet-500/10 px-2.5 py-1 text-[10px] text-violet-200">
+              <Loader2 className="h-3 w-3 animate-spin" /> Working…
+            </span>
+          )}
+          {phase === "ready" && !turnActive && hasKey && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] text-emerald-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> BYOK key active
+            </span>
+          )}
+          {phase === "ready" && !turnActive && !hasKey && (
+            <button
+              onClick={onOpenSettings}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] text-amber-200 transition hover:bg-amber-400/20"
+            >
+              <KeyRound className="h-3 w-3" /> Add API key to chat
+            </button>
+          )}
+          <button
+            onClick={onOpenSettings}
+            className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-200 transition hover:bg-white/10"
+          >
+            AI Settings
+          </button>
+        </div>
       </div>
 
-      <div className="border-b border-white/5 bg-black/20 px-4 py-2.5">
-        <div className="flex flex-wrap gap-2">
-          {quickPrompts.map((p) => (
+      {phase === "ready" && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/5 bg-black/20 px-4 py-2.5">
+          <Send className="h-3 w-3 text-cyan-300/80" />
+          {quickPrompts.map((prompt) => (
             <button
-              key={p}
-              onClick={() => submit(p)}
-              disabled={busy}
-              className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-slate-300 transition hover:border-cyan-400/30 hover:bg-cyan-400/10 hover:text-cyan-100 disabled:opacity-50"
+              key={prompt}
+              onClick={() => handleQuickPrompt(prompt)}
+              disabled={turnActive}
+              className="whitespace-nowrap rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {p}
+              {prompt}
             </button>
           ))}
         </div>
-      </div>
+      )}
 
-      <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-        {messages.map((m) => (
-          <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div className={`flex max-w-[92%] gap-3 ${m.role === "user" ? "flex-row-reverse" : ""}`}>
-              <div
-                className={`mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-lg ring-1 ring-white/10 ${
-                  m.role === "user" ? "bg-violet-500/20 text-violet-200" : "bg-cyan-400/15 text-cyan-200"
-                }`}
-              >
-                {m.role === "user" ? <User className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-              </div>
-              <div>
-                <div
-                  className={`rounded-2xl px-4 py-3 text-sm leading-6 whitespace-pre-line ${
-                    m.role === "user"
-                      ? "rounded-tr-md border border-violet-400/20 bg-violet-500/15 text-slate-100"
-                      : "rounded-tl-md border border-white/10 bg-white/[0.05] text-slate-200"
-                  }`}
-                >
-                  {m.text}
-                </div>
-                {m.meta && <div className="mt-1.5 px-1 text-[10px] text-slate-500">{m.meta}</div>}
-              </div>
-            </div>
-          </div>
-        ))}
-        {busy && (
-          <div className="flex justify-start">
-            <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-slate-300">
-              <Loader2 className="h-4 w-4 animate-spin text-cyan-300" />
-              Thinking with local context...
-            </div>
-          </div>
-        )}
-      </div>
-
-      {pendingDraft && (
-        <div className="border-t border-emerald-400/15 bg-emerald-400/[0.05] px-4 py-3 sm:px-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2">
-              <ShieldCheck className="mt-0.5 h-4 w-4 flex-none text-emerald-300" />
-              <div>
-                <p className="text-sm font-medium text-emerald-200">Draft ready: quote request</p>
-                <p className="text-[11px] text-slate-400">Review &amp; confirm before the agent submits anything.</p>
-              </div>
-            </div>
+      {phase === "error" && (
+        <div className="m-4 flex items-start gap-3 rounded-xl border border-rose-400/25 bg-rose-500/10 p-4 text-sm text-rose-100">
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-none text-rose-300" />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">Could not start the browser agent runtime</p>
+            <p className="mt-1 break-words font-mono text-xs text-rose-200/90">{bootError}</p>
             <button
-              onClick={handleConfirmDraft}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-300"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-rose-400/20 px-3 py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-400/30"
             >
-              Review &amp; Confirm
+              <RotateCcw className="h-3.5 w-3.5" /> Retry boot
             </button>
           </div>
         </div>
       )}
 
-      <div className="border-t border-white/10 p-3 sm:p-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit(input);
-          }}
-          className="flex items-end gap-2"
-        >
-          <label htmlFor="agent-input" className="sr-only">Message the agent</label>
-          <textarea
-            id="agent-input"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submit(input);
-              }
-            }}
-            placeholder="Ask about services, pricing, or request a quote..."
-            rows={2}
-            className="input-glass min-h-[52px] flex-1 resize-none rounded-xl px-4 py-3 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={busy || !input.trim()}
-            className="btn-primary inline-flex h-[52px] w-[52px] flex-none items-center justify-center rounded-xl disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Send message"
-          >
-            <Send className="h-4 w-4" />
-          </button>
-        </form>
-        <p className="mt-2 px-1 text-[10px] text-slate-500">
-          The agent uses local site knowledge in this demo. Configure BYOK in <button onClick={onOpenSettings} className="text-cyan-300/80 underline underline-offset-2 hover:text-cyan-200">AI Settings</button>.
-        </p>
+      {/* Runtime mounts imperatively into this empty host (React keeps no children here). */}
+      <div ref={hostRef} className="sflyra-agent-host min-h-0 flex-1" />
+
+      <div className="flex items-center gap-2 border-t border-white/10 bg-black/25 px-4 py-2.5 text-[11px] text-slate-400">
+        <ShieldCheck className="h-3.5 w-3.5 flex-none text-emerald-400" />
+        <span>
+          Irreversible writes pause for your confirmation. Prefer Google/Groq/custom keys? Use{" "}
+          <span className="text-cyan-300">⚙ AI model settings</span> inside the chat.
+        </span>
       </div>
     </div>
   );

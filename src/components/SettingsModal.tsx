@@ -127,7 +127,7 @@ export default function SettingsModal({ open, onClose, settings, onSave }: Props
             </div>
             <h2 className="mt-2 text-xl font-semibold text-white">AI Model Settings</h2>
             <p className="mt-1 text-sm text-slate-400">
-              Your key is stored only in this browser&apos;s localStorage. Never sent to our servers.
+              Your key is stored only in this browser and sent only to your chosen AI provider.
             </p>
           </div>
           <button
@@ -176,7 +176,7 @@ export default function SettingsModal({ open, onClose, settings, onSave }: Props
 
           <div>
             <label htmlFor="apiKey" className="mb-2 block text-sm font-medium text-slate-200">
-              API key <span className="font-normal text-slate-500">(optional for demo)</span>
+              API key <span className="font-normal text-slate-500">(required for real AI replies)</span>
             </label>
             <div className="relative">
               <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -212,7 +212,7 @@ export default function SettingsModal({ open, onClose, settings, onSave }: Props
           <div className="flex items-start gap-3 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.05] p-3">
             <Shield className="mt-0.5 h-4 w-4 flex-none text-emerald-400" />
             <p className="text-xs leading-5 text-slate-300">
-              <span className="text-emerald-300 font-medium">Local-only storage.</span> This demo saves settings in
+              <span className="text-emerald-300 font-medium">Local-only storage.</span> Settings are saved in
               <code className="mx-1 rounded bg-white/5 px-1 py-0.5 text-[10px]">localStorage</code>
               under <code className="rounded bg-white/5 px-1 py-0.5 text-[10px]">{STORAGE_KEY}</code>. No keys are hardcoded.
             </p>

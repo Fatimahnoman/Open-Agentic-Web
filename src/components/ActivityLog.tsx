@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { CheckCircle2, CircleDot, Eye, PenLine, Terminal } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDot, Eye, PenLine, Terminal } from "lucide-react";
 
-export type LogKind = "read" | "write" | "pending" | "confirmed" | "system";
+export type LogKind = "read" | "write" | "pending" | "confirmed" | "system" | "error";
 
 export type LogEntry = {
   id: string;
@@ -50,6 +50,12 @@ const kindMeta: Record<
     className: "text-slate-300",
     badge: "border-white/15 bg-white/5 text-slate-200",
   },
+  error: {
+    label: "ERROR",
+    icon: AlertTriangle,
+    className: "text-rose-300",
+    badge: "border-rose-400/25 bg-rose-500/10 text-rose-200",
+  },
 };
 
 export default function ActivityLog({ entries }: Props) {
@@ -60,7 +66,7 @@ export default function ActivityLog({ entries }: Props) {
   }, [entries]);
 
   return (
-    <div className="glass-panel-strong flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl">
+    <div className="glass-panel-strong flex h-[560px] flex-col overflow-hidden rounded-2xl xl:h-[720px]">
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500/10 text-violet-300 ring-1 ring-violet-400/20">
@@ -82,6 +88,7 @@ export default function ActivityLog({ entries }: Props) {
         <span className="ml-2 text-violet-300/80">●</span> write
         <span className="ml-2 text-amber-300/80">●</span> pending
         <span className="ml-2 text-emerald-300/80">●</span> confirmed
+        <span className="ml-2 text-rose-400/80">●</span> error
       </div>
 
       <div className="scanline relative flex-1 overflow-y-auto p-4 font-mono text-[12px] leading-6">
