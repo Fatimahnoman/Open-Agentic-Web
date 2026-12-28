@@ -1,0 +1,77 @@
+{
+  "brand": "SFlyra Assistant",
+  "networks": [
+    {
+      "name": "sflyra_labs",
+      "front_man": "sflyra_assistant",
+      "hocon": "./sflyra_labs.network.json",
+      "description": "Ask about SFlyra Labs services and send a quote request.",
+      "tags": [
+        "agentified-website"
+      ],
+      "sample_queries": [
+        "What services do you offer and what do they cost?",
+        "Which service fits a booking app MVP?",
+        "I want to request a quote for an MVP.",
+        "Can you take a card payment now?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "sflyra_labs",
+    "front_man": "sflyra_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#6d28d9"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "sflyra_labs",
+        "front_man": "sflyra_assistant",
+        "aliases": [
+          "sflyra_labs",
+          "sflyra_assistant"
+        ],
+        "url": "sflyra_labs"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_services",
+      "get_service",
+      "submit_quote_request"
+    ]
+  }
+}
