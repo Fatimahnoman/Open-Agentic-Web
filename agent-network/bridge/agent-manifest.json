@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "sflyra_labs"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}

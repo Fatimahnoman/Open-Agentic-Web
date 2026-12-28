@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "sflyra_labs",
+      "front_man": "sflyra_assistant",
+      "aliases": [
+        "sflyra_labs",
+        "sflyra_assistant"
+      ],
+      "url": "sflyra_labs"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

@@ -3,3 +3,12 @@ venv/
 __pycache__/
 .env
 agentic-web/
+# Local databases and generated files
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+
+# Local cleanup archives and backups
+_cleanup_archive/
+*.zip

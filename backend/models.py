@@ -1,6 +1,7 @@
 
 import re
-from typing import Optional
+from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -10,53 +11,63 @@ class ServiceResponse(BaseModel):
 
     id: str
     name: str
-    category: str
-    summary: str
-    starting_price_usd: int
-    typical_timeline: str
-    tech_stack: list[str]
+    description: str
+    starting_price: int
+    currency: Literal["USD"] = "USD"
+    timeline: str
+    tags: list[str]
 
 
 class ServicesListResponse(BaseModel):
-    agency: str
-    currency: str
-    updated_at: str
+    model_config = ConfigDict(extra="forbid")
+
     services: list[ServiceResponse]
+    total: int
 
 
 class QuoteRequest(BaseModel):
-    customer_name: str = Field(min_length=2, max_length=100)
-    email: str = Field(max_length=254)
-    company: Optional[str] = Field(default=None, max_length=150)
-    service_id: str
-    budget_usd: Optional[float] = Field(default=None, gt=0, le=10_000_000)
-    timeline: Optional[str] = Field(default=None, max_length=100)
-    project_description: str = Field(min_length=20, max_length=5000)
+    model_config = ConfigDict(extra="forbid")
+
+    customer_name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=254)
+    service_id: str = Field(min_length=2, max_length=100)
+    project_description: str = Field(min_length=10, max_length=3000)
+    budget: str | None = Field(default=None, max_length=100)
+    timeline: str | None = Field(default=None, max_length=100)
+
+    @field_validator(
+        "customer_name",
+        "email",
+        "service_id",
+        "project_description",
+        mode="before",
+    )
+    @classmethod
+    def strip_required_strings(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("budget", "timeline", mode="before")
+    @classmethod
+    def strip_optional_strings(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
 
     @field_validator("email")
     @classmethod
-    def validate_email(cls, value):
-        value = value.strip().lower()
-        pattern = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
-
-        if not re.match(pattern, value):
-            raise ValueError("Please provide a valid email address.")
-
-        return value
-
-    @field_validator("customer_name", "service_id", "project_description")
-    @classmethod
-    def strip_required_text(cls, value):
-        value = value.strip()
-
-        if not value:
-            raise ValueError("This field cannot be empty.")
-
+    def validate_email(cls, value: str) -> str:
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("Enter a valid email address.")
         return value
 
 
 class QuoteResponse(BaseModel):
-    message: str
+    model_config = ConfigDict(extra="forbid")
+
     quote_id: str
-    status: str
-    created_at: str
+    status: Literal["pending"]
+    message: str
+    created_at: datetime
