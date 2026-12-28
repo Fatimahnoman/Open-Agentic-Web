@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "SFlyra Labs | Open Agentic Web",
   description:
-    "SFlyra Labs builds agent-ready digital products. Explore services, chat with our in-browser AI agent, and request a quote with human-confirmed actions.",
+    "SFlyra Labs exposes a live, machine-readable service catalog and gated quote submission for connected partner agents.",
 };
 
 export default function RootLayout({
