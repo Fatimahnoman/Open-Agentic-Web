@@ -36,7 +36,7 @@ npm run dev
 
 1. Deploy your FastAPI backend first (Render, Fly.io, Railway, etc.) and note its public origin, e.g. `https://sflyra-api.example.com`.
 2. On the backend, set `CORS_ORIGINS` to include your Vercel domain (e.g. `https://your-project.vercel.app`). CORS already allows `GET`, `POST`, `OPTIONS` and the `Idempotency-Key` header.
-3. Import this folder into Vercel (framework **Next.js** auto-detected; `vercel.json` pins `npm run build`).
+3. Import this folder into Vercel with **Root Directory: `main`**. `vercel.json` pins `framework: nextjs`, `buildCommand: npm run build`, and `outputDirectory: .next` (in case the dashboard Output Directory was auto-set to `backend/.next`).
 4. Add the environment variable in **Vercel → Project Settings → Environment Variables**:
    - `NEXT_PUBLIC_API_BASE_URL` = `https://sflyra-api.example.com`
 5. Deploy. During `prebuild`, `scripts/prepare-vercel.mjs` writes that origin into the generated `public/site-config.json` so partner agents executing `site-actions.js` call the deployed API instead of `localhost`.
