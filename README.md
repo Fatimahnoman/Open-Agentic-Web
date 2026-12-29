@@ -36,7 +36,7 @@ npm run dev
 
 ### 1. Backend (`backend/` — FastAPI on Vercel)
 
-Create a **separate** Vercel project with **Root Directory: `backend`**. `backend/vercel.json` builds `api/index.py` with `@vercel/python` and routes all paths to the existing FastAPI `app` — no route, CORS, or quote logic was changed.
+Create a **separate** Vercel project with **Root Directory: `backend`**. Vercel's FastAPI preset auto-detects the existing `main.py:app` ASGI entrypoint; `backend/vercel.json` pins `framework: fastapi` and excludes local/test files from the function bundle — no route, CORS, or quote logic was changed.
 
 Set these environment variables in the backend Vercel project:
 - `CORS_ORIGINS` = `https://your-frontend.vercel.app` (comma-separated if you also need `http://localhost:3000`). CORS already allows `GET`, `POST`, `OPTIONS` and the `Idempotency-Key` header.
