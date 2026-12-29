@@ -14,9 +14,17 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-_configured_db_path = Path(
-    os.getenv("DATABASE_PATH", "data/quotes_v2.db")
-)
+
+def _default_db_path() -> str:
+    # Vercel serverless filesystem is read-only except /tmp, and /tmp is ephemeral.
+    # Use /tmp by default on Vercel so the API boots; set DATABASE_PATH to a
+    # persistent database path/service for durable quote storage.
+    if os.getenv("VERCEL"):
+        return "/tmp/quotes_v2.db"
+    return "data/quotes_v2.db"
+
+
+_configured_db_path = Path(os.getenv("DATABASE_PATH", _default_db_path()))
 
 DB_PATH = (
     _configured_db_path
