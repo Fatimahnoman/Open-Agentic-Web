@@ -22,11 +22,15 @@
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": [],
+  "allowed_peers": [
+    "https://open-agentic-web-site-2.vercel.app",
+    "https://open-agentic-web-frontend.vercel.app",
+    "https://open-agentic-web-ivory.vercel.app"
+  ],
   "peer_policy": {
-    "mode": "closed",
+    "mode": "allowlist",
     "deny_origins": [],
-    "note": "Local agents and page-local actions only."
+    "note": "Allows trusted cross-site agent communication with SFlyra Site 2 (Client Concierge) and Provider endpoints."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
