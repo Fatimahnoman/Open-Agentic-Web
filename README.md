@@ -1,64 +1,68 @@
-# SFlyra Labs — Agent-Ready Service Provider (Site 1)
+# 🏢 SFlyra Labs Provider Hub — Site 1
 
-A clean, minimal **Next.js 16** hub designed exclusively for other agents. It exposes a live, machine-readable service catalog from FastAPI and a gated quote-submission API — with **no direct user chat UI**.
+> **Built for the Cognizant Open Agentic Web Challenge 2027**  
+> The official **Provider Hub & Agentic Backend** for **SFlyra Labs**, exposing live digital engineering services, structured manifests, action bridges, and idempotent quote creation for cross-site AI agents like **SFlyra Agent Universe (Site 2)**.
 
-## What this site exposes
+---
 
-- `GET /api/services` — live service catalog (name, description, starting price, timeline, tags)
-- `POST /api/quotes` — human/partner-gated quote submission with `Idempotency-Key` and SQLite persistence
-- Discovery / protocol assets (served from `public/`, untouched):
-  `/agent-manifest.json`, `/sflyra_labs.network.json`, `/sflyra_labs.hocon`, `/site-actions.js`, `/site-config.json`, `/links.json`, `/bridge/*`, `/runtime/*`, plus `.well-known/*` in `agent-network/`
-- **3 website actions** (`get_services`, `get_service`, `submit_quote_request`) declared in `public/site-actions.js` and `public/agent-manifest.json`
+## 🌐 Live Deployments & Links
 
-The page itself shows a sleek header with a green **Agent Provider Ready • 3 actions exposed** pill, a compact hero, the live Services Grid, and a read-only **Incoming Agent Activity** strip with `Clear`.
+| Component | URL |
+| :--- | :--- |
+| **🏢 Site 1 (Provider Hub)** | [https://open-agentic-web-frontend.vercel.app](https://open-agentic-web-frontend.vercel.app) |
+| **🚀 Site 2 (Client Concierge)** | [https://open-agentic-web-site-2.vercel.app](https://open-agentic-web-site-2.vercel.app) |
+| **⚙️ Backend Provider API** | [https://open-agentic-web-ivory.vercel.app](https://open-agentic-web-ivory.vercel.app) |
+| **📄 Agent Manifest** | [`/agent-manifest.json`](https://open-agentic-web-frontend.vercel.app/agent-manifest.json) |
+| **🕸️ Network Spec** | [`/sflyra_labs.network.json`](https://open-agentic-web-frontend.vercel.app/sflyra_labs.network.json) |
 
-## Run locally
+---
 
-### 1. Backend (FastAPI on `http://localhost:8000`)
+## 🔌 Exposed Agentic Tools & Endpoints
 
-```powershell
-cd backend
-.\.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
-```
+| Tool | Method | Endpoint | Purpose |
+| :--- | :--- | :--- | :--- |
+| `get_services` | `GET` | `/api/services` | Returns all 6 live SFlyra services with pricing and timelines |
+| `get_service` | `GET` | `/api/services/{id}` | Fetches details for a specific service |
+| `submit_quote_request` | `POST` | `/api/quotes` | Creates a live quote request (requires `Idempotency-Key` header) |
 
-Docs: `http://localhost:8000/docs` · Health: `http://localhost:8000/health`
+---
 
-### 2. Frontend (Next.js on `http://localhost:3000`)
+## 🔒 Cross-Site Trust & Security
 
-```powershell
-npm install        # first time only
-npm run dev
-```
+- **`peer_policy.mode`:** `allowlist`
+- **`allowed_peers`:** Explicitly trusts:
+  - `https://open-agentic-web-site-2.vercel.app`
+  - `https://open-agentic-web-frontend.vercel.app`
+  - `https://open-agentic-web-ivory.vercel.app`
+- **Idempotency:** Write operations (`POST /api/quotes`) enforce `Idempotency-Key` headers to prevent duplicate submissions from autonomous agents.
 
-`predev` / `prebuild` run `scripts/sync-agent-runtime.mjs` to copy the `agent-network` runtime and discovery assets into `public/`.
+---
 
-## Deploy to Vercel
+## ✅ Cognizant `check_partner.mjs` Verification
 
-### 1. Backend (`backend/` — FastAPI on Vercel)
-
-Create a **separate** Vercel project with **Root Directory: `backend`**. Vercel's FastAPI preset auto-detects the existing `main.py:app` ASGI entrypoint; `backend/vercel.json` pins `framework: fastapi` and excludes local/test files from the function bundle — no route, CORS, or quote logic was changed.
-
-Set these environment variables in the backend Vercel project:
-- `CORS_ORIGINS` = `https://your-frontend.vercel.app` (comma-separated if you also need `http://localhost:3000`). CORS already allows `GET`, `POST`, `OPTIONS` and the `Idempotency-Key` header.
-- `DATABASE_PATH` (optional) — on Vercel the app defaults to `/tmp/quotes_v2.db` (read/write but **ephemeral** across serverless invocations). For durable quote storage, point this to a persistent database service.
-
-Note: Vercel serverless functions have an ephemeral filesystem and per-instance in-memory rate limiting; for production-grade persistence/rate limiting use a hosted database (e.g. Turso/libSQL) and shared store.
-
-### 2. Frontend (`main/` — Next.js on Vercel)
-
-Import this folder into Vercel with **Root Directory: `main`**. `vercel.json` pins `framework: nextjs`, `buildCommand: npm run build`, and `outputDirectory: .next`.
-
-Add the environment variable in **Vercel → Project Settings → Environment Variables**:
-- `NEXT_PUBLIC_API_BASE_URL` = your deployed backend origin (e.g. `https://open-agentic-api.vercel.app`)
-
-Deploy. During `prebuild`, `scripts/prepare-vercel.mjs` writes that origin into the generated `public/site-config.json` so partner agents executing `site-actions.js` call the deployed API instead of `localhost`. `next.config.ts` adds CORS headers on discovery/protocol assets so cross-site partner agents (`allowed_peers`) can read manifests and runtime modules from the Vercel origin.
-
-If `NEXT_PUBLIC_API_BASE_URL` is not set, the UI falls back to the bundled catalog with an amber "Backend unreachable" notice; committed `public/site-config.json` stays on `http://localhost:8000` for local development.
-
-## Checks
+Verified using the official validator from [`cognizant-ai-labs/agentic-web`](https://github.com/cognizant-ai-labs/agentic-web):
 
 ```powershell
-npx tsc --noEmit
-npm run lint
-npm run build
+node agentic-web/skills/agentify-website/scripts/check_partner.mjs [https://open-agentic-web-frontend.vercel.app/sflyra_labs](https://open-agentic-web-frontend.vercel.app/sflyra_labs) --origin [https://open-agentic-web-site-2.vercel.app](https://open-agentic-web-site-2.vercel.app)
 ```
+
+**Output:**
+```text
+Read: [https://open-agentic-web-frontend.vercel.app/agent-manifest.json](https://open-agentic-web-frontend.vercel.app/agent-manifest.json) (200)
+Read: [https://open-agentic-web-frontend.vercel.app/sflyra_labs.network.json](https://open-agentic-web-frontend.vercel.app/sflyra_labs.network.json) (200)
+Read: [https://open-agentic-web-frontend.vercel.app/links.json](https://open-agentic-web-frontend.vercel.app/links.json) (200)
+Read: [https://open-agentic-web-frontend.vercel.app/bridge/action-bridge.html](https://open-agentic-web-frontend.vercel.app/bridge/action-bridge.html) (200)
+Read: [https://open-agentic-web-frontend.vercel.app/runtime/action-bridge.js](https://open-agentic-web-frontend.vercel.app/runtime/action-bridge.js) (200)
+Read: [https://open-agentic-web-frontend.vercel.app/bridge/agent-manifest.json](https://open-agentic-web-frontend.vercel.app/bridge/agent-manifest.json) (200)
+
+OK: [https://open-agentic-web-frontend.vercel.app/sflyra_labs](https://open-agentic-web-frontend.vercel.app/sflyra_labs) can be called from [https://open-agentic-web-site-2.vercel.app](https://open-agentic-web-site-2.vercel.app).
+```
+<img width="694" height="385" alt="Screenshot 2027-01-02 113956" src="https://github.com/user-attachments/assets/1904e0f5-7d6f-4b5d-a1da-6ac91e78090a" />
+
+---
+
+## 👥 Team SFlyra Labs
+
+- **Fatimah Noman** — Agentic AI Engineering, Cross-Site Validation & Submission
+- **Alishba Fatima** — Backend API, Agentic Manifests & Linking
+- **Summiya Ashraf** — Frontend UI/UX & Vercel Deployment
